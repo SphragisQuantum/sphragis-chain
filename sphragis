@@ -1,0 +1,68 @@
+#!/bin/sh
+# sphragis: mine, run a node, use the wallet and watch the live screen on a Sphragis network (the testnet unless --network says another).
+#   sphragis mine <address>     mine to an address (with no address: mine to your wallet, or make one first)
+#   sphragis node [--public]    run a full node that helps the network, without mining (--public: others can connect; open the network's port, 4300 on the testnet)
+#   sphragis wallet new         make a wallet (sphragis wallet help lists the other wallet commands)
+#   sphragis tx <id>            look up one payment and check both of its signatures
+#   sphragis watch              the live screen of a node that's already running
+#   sphragis doctor             check the node on this computer and say what's wrong
+#   sphragis identity           make or show this node's identity (identity.pem in the current folder or --folder)
+#   sphragis signer help        the reserve signers' tool, for offline computers
+#   sphragis bridge help        the bridge watcher: release proposals from the vault's deposits, for an online computer
+#   sphragis version
+# Your chain is kept in ~/sphragis/data and your wallet in ~/sphragis/wallet.json, so an update never touches them.
+# If the node stops because of an error, it starts again by itself after 10 seconds. Ctrl+C stops it for good.
+HERE=$(cd "$(dirname "$0")" && pwd)
+# Installed, this script is in <home>/bin next to <home>/app. Otherwise the home is the sphragis folder in your home.
+if [ -z "${SPHRAGIS_HOME:-}" ] && [ -f "$HERE/../app/chain/start.js" ]; then SPHRAGIS_HOME=$(cd "$HERE/.." && pwd); fi
+SPHRAGIS_HOME="${SPHRAGIS_HOME:-$HOME/sphragis}"
+if [ -f "$HERE/chain/start.js" ]; then APP="$HERE/chain"; else APP="$SPHRAGIS_HOME/app/chain"; fi
+export SPHRAGIS_DATA="${SPHRAGIS_DATA:-$SPHRAGIS_HOME/data}"
+export SPHRAGIS_WALLET="${SPHRAGIS_WALLET:-$SPHRAGIS_HOME/wallet.json}"
+export SPHRAGIS_LAUNCHER=1
+
+if ! command -v node >/dev/null 2>&1; then
+  echo "Sphragis needs Node.js 22 or later, and it isn't installed. Get the LTS version from https://nodejs.org"
+  exit 1
+fi
+if [ ! -f "$APP/start.js" ]; then
+  echo "Sphragis isn't installed in $SPHRAGIS_HOME. Install it with: curl -fsSL https://sphragis.sbs/install.sh | sh"
+  exit 1
+fi
+mkdir -p "$SPHRAGIS_DATA"
+
+# Runs the node, and starts it again if it stops because of an error (not after Ctrl+C).
+run_node() {
+  trap 'stopping=1' INT TERM
+  stopping=0
+  while :; do
+    node "$APP/start.js" "$@"
+    code=$?
+    if [ "$code" -eq 0 ] || [ "$stopping" -eq 1 ] || [ "$code" -eq 130 ]; then exit 0; fi
+    # 2 means it crashed while running, and above 128 that something killed it. Anything else (1) means it couldn't
+    # start, like a port in use or a wrong address: the message above says why, and trying again wouldn't help.
+    if [ "$code" -ne 2 ] && [ "$code" -le 128 ]; then exit "$code"; fi
+    echo "The node stopped. It starts again in 10 seconds (Ctrl+C to quit)."
+    sleep 10 || exit 0
+  done
+}
+
+command="$1"
+[ $# -gt 0 ] && shift
+case "$command" in
+  mine) export SPHRAGIS_COMMAND=mine; run_node "$@" ;; # an address anywhere after mine; none: it offers your wallet
+  node) export SPHRAGIS_COMMAND=node SPHRAGIS_NO_OFFER=1; run_node "$@" ;;
+  wallet) exec node "$APP/wallet.js" "$@" ;;
+  tx) exec node "$APP/wallet.js" tx "$@" ;;
+  watch) exec node "$APP/watch.js" "$@" ;;
+  doctor) exec node "$APP/doctor.js" "$@" ;;
+  identity) exec node "$APP/identity-cli.js" "$@" ;;
+  signer) exec node "$APP/signer.js" "$@" ;;
+  bridge) exec node "$APP/bridge.js" "$@" ;;
+  version|--version|-v) node -p "'sphragis ' + require('$APP/package.json').version" ;;
+  help|--help|-h|'')
+    node "$APP/start.js" --help "$@" ;;
+  *)
+    echo "sphragis doesn't know \"$command\". Run sphragis help to see the commands." >&2
+    exit 1 ;;
+esac

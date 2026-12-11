@@ -1,0 +1,5 @@
+RandomX v1.2.3 by tevador, from https://github.com/tevador/RandomX/archive/refs/tags/v1.2.3.tar.gz
+SHA-256 of that archive: 096af0bbe9d0dfeed6962c8541cd8f705a7ee2cfc2a6f433bcecc56941b720b8
+
+Kept from it, byte for byte: src/ (of src/tests only tests.cpp, where the test vectors come from),
+LICENSE, and CMakeLists.txt (which says the assembly each architecture needs). Nothing is changed.

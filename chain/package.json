@@ -1,0 +1,14 @@
+{
+  "name": "sphragis-chain",
+  "version": "0.4.0",
+  "private": true,
+  "description": "Sphragis's own proof-of-work blockchain, where every payment needs two post-quantum signatures. A test version.",
+  "author": "Sphragis",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test --test-concurrency=1 \"test/*.test.js\""
+  }
+}

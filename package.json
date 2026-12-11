@@ -1,0 +1,17 @@
+{
+  "name": "sphragis-chain",
+  "version": "0.4.0",
+  "description": "Sphragis's own proof-of-work layer 1, where every payment needs two post-quantum signatures (ML-DSA-65 and SLH-DSA-SHA2-128s). Testnet software.",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "author": "Sphragis",
+  "homepage": "https://sphragis.sbs",
+  "scripts": {
+    "start": "node chain/start.js --network testnet --peer seed.sphragis.sbs:4300",
+    "test": "node --test --test-concurrency=1 \"chain/test/*.test.js\""
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
