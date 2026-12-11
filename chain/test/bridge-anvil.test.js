@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { createServer } from 'node:http';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { keccak_256 } from '../../vendor/hashes/sha3.js';
@@ -82,4 +82,29 @@ test('bridge scan against anvil writes a proposal for each of two vault deposits
     assert.deepEqual([fields.to, fields.amount, fields.fee], [to, String(units - fee), String(fee)]);
   }
   assert.equal(lines.filter(line => / new proposal: /.test(line)).length, 2);
+});
+
+test('bridge/deploy-vault.sh checks the token, deploys the vault and writes it into a config.js', { skip: (missing && 'Foundry is not installed in ~/.foundry/bin') || (!existsSync(BRIDGE) && 'needs the bridge next to this repository (../bridge)'), timeout: 180_000 }, async t => {
+  const folder = mkdtempSync(join(import.meta.dirname, '.tmp-'));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const port = await freePort();
+  const anvil = spawn(join(BIN, 'anvil'), ['--port', String(port), '--silent'], { stdio: 'ignore' });
+  t.after(() => anvil.kill());
+  const url = `http://127.0.0.1:${port}`, key = '0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80'; // anvil's first dev key
+  for (let tries = 0; ; tries++) {
+    try { execFileSync(join(BIN, 'cast'), ['chain-id', '--rpc-url', url], { stdio: 'ignore' }); break; } catch (error) { if (tries > 100) throw error; await new Promise(resolve => setTimeout(resolve, 50)); }
+  }
+  const made = execFileSync(join(BIN, 'forge'), ['create', 'test/SphragisVault.t.sol:MockToken', '--rpc-url', url, '--private-key', key, '--broadcast', '--out', join(folder, 'out'), '--cache-path', join(folder, 'cache')], { cwd: BRIDGE, encoding: 'utf8' });
+  const token = made.match(/Deployed to: (0x[0-9a-fA-F]{40})/)[1];
+  const config = join(folder, 'config.js'), root = join(BRIDGE, '..');
+  writeFileSync(config, readFileSync(join(root, 'public', 'config.js'), 'utf8').replace(/^const SPHRAGIS_TOKEN_ADDRESS = "";/m, `const SPHRAGIS_TOKEN_ADDRESS = "${token}";`));
+  const script = (args, confirm = 'deploy') => execFileSync('sh', [join(BRIDGE, 'deploy-vault.sh'), ...args], { cwd: root, encoding: 'utf8', env: { ...process.env, CONFIG: config, SIGNER: `--private-key ${key}`, CONFIRM: confirm } });
+  assert.match(script(['--check', url]), /transferFrom: returns a bool[\s\S]*Checks passed\. Nothing was sent\./);
+  assert.throws(() => script([url, 'https://explorer.example'], 'no'), error => /Stopped\. Nothing was sent\./.test(error.stdout));
+  assert.match(script([url, 'https://explorer.example']), /every setting checked on the chain/);
+  const written = readFileSync(config, 'utf8');
+  assert.match(written, /^const SPHRAGIS_VAULT_ADDRESS = "0x[0-9a-fA-F]{40}";/m);
+  assert.match(written, /^const SPHRAGIS_VAULT_FROM_BLOCK = "\d+";/m);
+  assert.match(written, new RegExp(`^const SPHRAGIS_ROBINHOOD_RPC = "${url}";`, 'm'));
+  assert.throws(() => script([url, 'https://explorer.example']), error => /already names a vault/.test(error.stdout));
 });
